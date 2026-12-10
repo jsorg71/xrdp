@@ -48,8 +48,6 @@ static int
 xrdp_mm_setup_mod1(struct xrdp_mm *self);
 static int
 xrdp_mm_setup_mod2(struct xrdp_mm *self);
-static void
-xrdp_mm_connect_sm(struct xrdp_mm *self);
 static int
 xrdp_mm_send_unicode_shutdown(struct xrdp_mm *self, struct trans *trans);
 
@@ -2796,7 +2794,16 @@ xrdp_mm_process_login_response(struct xrdp_mm *self)
         else
         {
             /* login successful */
-            xrdp_mm_connect_sm(self);
+            if (self->wm->prompt_wnd != NULL && self->wm->prompt_has_unread_info)
+            {
+                self->wm->prompt_has_unread_info = 0;
+                self->wm->prompt_waiting_for_login_ack = 1;
+                xrdp_prompt_set_info_only(self->wm->prompt_wnd);
+            }
+            else
+            {
+                xrdp_mm_connect_sm(self);
+            }
         }
     }
 
@@ -2934,8 +2941,20 @@ xrdp_mm_process_prompt_request(struct xrdp_mm *self)
         }
         if (self->wm->prompt_wnd != NULL)
         {
-            self->wm->prompt_waiting_for_reply =
-                prompt_type == SCP_PROMPT_ECHO_OFF || prompt_type == SCP_PROMPT_ECHO_ON;
+            if (prompt_type == SCP_PROMPT_ECHO_OFF ||
+                    prompt_type == SCP_PROMPT_ECHO_ON)
+            {
+                self->wm->prompt_waiting_for_reply = 1;
+                self->wm->prompt_has_unread_info = 0;
+            }
+            else
+            {
+                self->wm->prompt_waiting_for_reply = 0;
+                if (prompt != NULL && prompt[0] != '\0')
+                {
+                    self->wm->prompt_has_unread_info = 1;
+                }
+            }
             xrdp_prompt_add_prompt(self->wm->prompt_wnd, prompt,
                                    prompt_type == SCP_PROMPT_ECHO_OFF);
         }
@@ -3420,7 +3439,7 @@ start_processing_resize_queue(struct xrdp_mm *self)
 }
 
 /*****************************************************************************/
-static void
+void
 xrdp_mm_connect_sm(struct xrdp_mm *self)
 {
     int status = 0;

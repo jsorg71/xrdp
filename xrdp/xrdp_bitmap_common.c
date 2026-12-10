@@ -231,7 +231,15 @@ xrdp_bitmap_delete(struct xrdp_bitmap *self)
         if (self->wm->prompt_wnd == self)
         {
             self->wm->prompt_wnd = NULL;
+            self->wm->prompt_waiting_for_reply = 0;
+            self->wm->prompt_has_unread_info = 0;
+            self->wm->prompt_waiting_for_login_ack = 0;
         }
+    }
+
+    if (self->owner != NULL && self->owner->modal_dialog == self)
+    {
+        self->owner->modal_dialog = NULL;
     }
 
     if (self->child_list != 0)

@@ -601,6 +601,8 @@ struct xrdp_wm
     unsigned int last_screen_draw_time;
     struct xrdp_bitmap *prompt_wnd;
     int prompt_waiting_for_reply;
+    int prompt_has_unread_info;
+    int prompt_waiting_for_login_ack;
 };
 
 /* rdp process */

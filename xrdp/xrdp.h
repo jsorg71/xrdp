@@ -555,6 +555,8 @@ void
 xrdp_mm_delete(struct xrdp_mm *self);
 void
 xrdp_mm_connect(struct xrdp_mm *self);
+void
+xrdp_mm_connect_sm(struct xrdp_mm *self);
 int
 xrdp_mm_process_channel_data(struct xrdp_mm *self, tbus param1, tbus param2,
                              tbus param3, tbus param4);
@@ -588,5 +590,7 @@ xrdp_prompt_create(struct xrdp_bitmap *wnd, struct xrdp_bitmap **prompt_wnd);
 int
 xrdp_prompt_add_prompt(struct xrdp_bitmap *prompt_wnd, const char *prompt,
                        int hide_chars);
+int
+xrdp_prompt_set_info_only(struct xrdp_bitmap *prompt_wnd);
 
 #endif

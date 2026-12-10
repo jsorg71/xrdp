@@ -63,6 +63,20 @@ xrdp_wm_prompt_notify(struct xrdp_bitmap *wnd,
     }
 
     wm = wnd->wm;
+    if (wm->prompt_waiting_for_login_ack)
+    {
+        if (sender->id == PROMPT_OK_BUT_ID)
+        {
+            struct xrdp_rect rect;
+
+            MAKERECT(rect, wnd->left, wnd->top, wnd->width, wnd->height);
+            xrdp_bitmap_delete(wnd);
+            xrdp_bitmap_invalidate(wm->screen, &rect);
+            xrdp_mm_connect_sm(wm->mm);
+        }
+        return 0;
+    }
+
     if (!wm->prompt_waiting_for_reply || wm->mm->sesman_trans == NULL)
     {
         return 0;
@@ -386,5 +400,50 @@ xrdp_prompt_add_prompt(struct xrdp_bitmap *prompt_wnd, const char *prompt,
     }
 
     xrdp_bitmap_invalidate(wnd, 0);
+    return 0;
+}
+
+/*****************************************************************************/
+int
+xrdp_prompt_set_info_only(struct xrdp_bitmap *prompt_wnd)
+{
+    int margin_size = 15;
+    struct xrdp_bitmap *ok_but;
+    struct xrdp_bitmap *can_but;
+    struct xrdp_bitmap *edit;
+
+    if (prompt_wnd == NULL)
+    {
+        return 0;
+    }
+
+    ok_but = xrdp_bitmap_get_child_by_id(prompt_wnd, PROMPT_OK_BUT_ID);
+    can_but = xrdp_bitmap_get_child_by_id(prompt_wnd, PROMPT_CAN_BUT_ID);
+    edit = xrdp_bitmap_get_child_by_id(prompt_wnd, PROMPT_EDIT_ID);
+
+    prompt_wnd->default_button = ok_but;
+    prompt_wnd->focused_control = ok_but;
+
+    if (can_but != NULL)
+    {
+        xrdp_bitmap_delete(can_but);
+    }
+
+    if (edit != NULL)
+    {
+        if (edit->caption1 != NULL)
+        {
+            explicit_bzero(edit->caption1, 256);
+        }
+        xrdp_bitmap_delete(edit);
+    }
+
+    if (ok_but != NULL)
+    {
+        ok_but->left = prompt_wnd->width - ok_but->width - margin_size;
+    }
+
+    xrdp_bitmap_invalidate(prompt_wnd, 0);
+    xrdp_wm_set_focused(prompt_wnd->wm, prompt_wnd);
     return 0;
 }
