@@ -649,7 +649,7 @@ xrdp_wm_show_login_banner(struct xrdp_wm *self, const char *path)
 {
     /* A configured banner gates the login. Treat a missing, empty or
      * oversized file as a configuration error and end the connection. */
-    char text[8193];
+    char text[8193] = {0};
     int total = 0;
     int size = g_file_get_size(path);
     if (size > 0 && size < (int)sizeof(text))
