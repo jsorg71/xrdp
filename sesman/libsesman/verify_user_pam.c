@@ -95,180 +95,70 @@ msg_style_to_str(int msg_style, char *buff, unsigned int bufflen)
 /****************************************************************************/
 
 static int
+conv_prompt(struct conv_func_data *cf_data, const struct pam_message *msg,
+            enum scp_prompt_type prompt_type, struct pam_response *reply)
+{
+    const int message_only = prompt_type == SCP_PROMPT_TEXT_INFO ||
+                             prompt_type == SCP_PROMPT_ERROR_MSG;
+    int rv = PAM_CONV_ERR;
+
+    /* PAM can also run without an interactive client (e.g. at session open). */
+    if (cf_data == NULL || cf_data->scp_trans == NULL)
+    {
+        return message_only ? PAM_SUCCESS : PAM_CONV_ERR;
+    }
+
+    if (scp_send_prompt_request(cf_data->scp_trans, msg->msg, prompt_type) != 0)
+    {
+        LOG(LOG_LEVEL_ERROR, "Could not send PAM prompt");
+        return PAM_CONV_ERR;
+    }
+
+    if (scp_msg_in_wait_available(cf_data->scp_trans) == 0)
+    {
+        enum scp_msg_code code = scp_msg_in_get_msgno(cf_data->scp_trans);
+        if (code == E_SCP_PROMPT_CANCEL)
+        {
+            cf_data->cancelled = 1;
+        }
+        else if (message_only && code == E_SCP_PROMPT_ACK)
+        {
+            rv = PAM_SUCCESS;
+        }
+        else if (!message_only && code == E_SCP_PROMPT_RESPONSE)
+        {
+            char *response;
+            if (scp_get_prompt_response(cf_data->scp_trans, &response) == 0)
+            {
+                reply->resp = g_strdup(response);
+                rv = (reply->resp == NULL) ? PAM_BUF_ERR : PAM_SUCCESS;
+            }
+        }
+        else
+        {
+            LOG(LOG_LEVEL_ERROR, "Unexpected SCP message %d during a PAM prompt", code);
+        }
+    }
+    scp_msg_in_reset(cf_data->scp_trans);
+    return rv;
+}
+
+/****************************************************************************/
+
+static int
 conv_echo_off(struct conv_func_data *cf_data, const struct pam_message *msg,
               struct pam_response *reply)
 {
-    int error;
-    int rv = PAM_CONV_ERR;
-    enum scp_msg_code code;
-    char *response;
-    enum scp_prompt_type prompt_type = SCP_PROMPT_ECHO_OFF;
-
     LOG(LOG_LEVEL_INFO, "PAM_PROMPT_ECHO_OFF");
-    LOG_DEVEL(LOG_LEVEL_INFO, "PAM_PROMPT_ECHO_OFF %s", msg->msg);
-    if ((cf_data != NULL) && (cf_data->pass != NULL) &&
-            (cf_data->pass[0] != 0) && (cf_data->pass_used == 0))
+    if (cf_data != NULL && cf_data->pass != NULL &&
+            cf_data->pass[0] != '\0' && !cf_data->pass_used)
     {
-        /* use password if available */
-        reply->resp = g_strdup(cf_data->pass);
-        /* only use password once */
+        /* Use the password supplied at login for the first hidden prompt. */
         cf_data->pass_used = 1;
-        rv = PAM_SUCCESS;
+        reply->resp = g_strdup(cf_data->pass);
+        return (reply->resp == NULL) ? PAM_BUF_ERR : PAM_SUCCESS;
     }
-    else if ((cf_data != NULL) && (cf_data->scp_trans != NULL))
-    {
-        error = scp_send_prompt_request(cf_data->scp_trans, msg->msg,
-                                        prompt_type);
-        LOG_DEVEL(LOG_LEVEL_INFO, "scp_send_prompt_request %d", error);
-        if (error == 0)
-        {
-            error = scp_msg_in_wait_available(cf_data->scp_trans);
-            LOG_DEVEL(LOG_LEVEL_INFO, "scp_msg_in_wait_available %d", error);
-            code = error == 0 ? scp_msg_in_get_msgno(cf_data->scp_trans) : E_SCP_END;
-            if (code == E_SCP_PROMPT_CANCEL)
-            {
-                cf_data->cancelled = 1;
-            }
-            else if (code == E_SCP_PROMPT_RESPONSE)
-            {
-                error = scp_get_prompt_response(cf_data->scp_trans,
-                                                &response);
-                LOG_DEVEL(LOG_LEVEL_INFO, "scp_get_prompt_response rv %d "
-                          "response [%s]", error, response);
-                if (error == 0)
-                {
-                    reply->resp = g_strdup(response);
-                    rv = PAM_SUCCESS;
-                }
-                else
-                {
-                    LOG(LOG_LEVEL_ERROR, "scp_get_prompt_response failed %d",
-                        error);
-                }
-            }
-            else if (error == 0)
-            {
-                LOG(LOG_LEVEL_ERROR, "scp_msg_in_get_msgno returned "
-                    "unexpected code %d expected E_SCP_PROMPT_RESPONSE",
-                    code);
-            }
-            scp_msg_in_reset(cf_data->scp_trans);
-        }
-        else
-        {
-            LOG(LOG_LEVEL_ERROR, "scp_send_prompt_request failed %d", error);
-        }
-    }
-    return rv;
-}
-
-/****************************************************************************/
-
-static int
-conv_echo_on(struct conv_func_data *cf_data, const struct pam_message *msg,
-             struct pam_response *reply)
-{
-    int error;
-    int rv = PAM_CONV_ERR;
-    enum scp_msg_code code;
-    char *response;
-    enum scp_prompt_type prompt_type = SCP_PROMPT_ECHO_ON;
-
-    LOG(LOG_LEVEL_INFO, "PAM_PROMPT_ECHO_ON");
-    LOG_DEVEL(LOG_LEVEL_INFO, "PAM_PROMPT_ECHO_ON %s", msg->msg);
-    if ((cf_data != NULL) && (cf_data->scp_trans != NULL))
-    {
-        error = scp_send_prompt_request(cf_data->scp_trans, msg->msg,
-                                        prompt_type);
-        LOG_DEVEL(LOG_LEVEL_INFO, "scp_send_prompt_request %d", error);
-        if (error == 0)
-        {
-            error = scp_msg_in_wait_available(cf_data->scp_trans);
-            LOG_DEVEL(LOG_LEVEL_INFO, "scp_msg_in_wait_available %d", error);
-            code = error == 0 ? scp_msg_in_get_msgno(cf_data->scp_trans) : E_SCP_END;
-            if (code == E_SCP_PROMPT_CANCEL)
-            {
-                cf_data->cancelled = 1;
-            }
-            else if (code == E_SCP_PROMPT_RESPONSE)
-            {
-                error = scp_get_prompt_response(cf_data->scp_trans,
-                                                &response);
-                LOG_DEVEL(LOG_LEVEL_INFO, "scp_get_prompt_response rv %d "
-                          "response [%s]", error, response);
-                if (error == 0)
-                {
-                    reply->resp = g_strdup(response);
-                    rv = PAM_SUCCESS;
-                }
-                else
-                {
-                    LOG(LOG_LEVEL_ERROR, "scp_get_prompt_response failed %d",
-                        error);
-                }
-            }
-            else if (error == 0)
-            {
-                LOG(LOG_LEVEL_ERROR, "scp_msg_in_get_msgno returned "
-                    "unexpected code %d expected E_SCP_PROMPT_RESPONSE",
-                    code);
-            }
-            scp_msg_in_reset(cf_data->scp_trans);
-        }
-        else
-        {
-            LOG(LOG_LEVEL_ERROR, "scp_send_prompt_request failed %d", error);
-        }
-    }
-    return rv;
-}
-
-/****************************************************************************/
-
-static int
-conv_error_msg(struct conv_func_data *cf_data, const struct pam_message *msg,
-               struct pam_response *reply)
-{
-    int error;
-    enum scp_prompt_type prompt_type = SCP_PROMPT_ERROR_MSG;
-
-    LOG(LOG_LEVEL_INFO, "PAM_ERROR_MSG");
-    LOG_DEVEL(LOG_LEVEL_INFO, "PAM_ERROR_MSG %s", msg->msg);
-    if (cf_data != NULL && cf_data->scp_trans != NULL)
-    {
-        error = scp_send_prompt_request(cf_data->scp_trans, msg->msg,
-                                        prompt_type);
-        LOG_DEVEL(LOG_LEVEL_INFO, "scp_send_prompt_request %d", error);
-        if (error != 0)
-        {
-            LOG(LOG_LEVEL_ERROR, "scp_send_prompt_request failed %d", error);
-        }
-    }
-    return PAM_SUCCESS;
-}
-
-/****************************************************************************/
-
-static int
-conv_text_info(struct conv_func_data *cf_data, const struct pam_message *msg,
-               struct pam_response *reply)
-{
-    int error;
-    enum scp_prompt_type prompt_type = SCP_PROMPT_TEXT_INFO;
-
-    LOG(LOG_LEVEL_INFO, "PAM_TEXT_INFO");
-    LOG_DEVEL(LOG_LEVEL_INFO, "PAM_TEXT_INFO %s", msg->msg);
-    if (cf_data != NULL && cf_data->scp_trans != NULL)
-    {
-        error = scp_send_prompt_request(cf_data->scp_trans, msg->msg,
-                                        prompt_type);
-        LOG_DEVEL(LOG_LEVEL_INFO, "scp_send_prompt_request %d", error);
-        if (error != 0)
-        {
-            LOG(LOG_LEVEL_ERROR, "scp_send_prompt_request failed %d", error);
-        }
-    }
-    return PAM_SUCCESS;
+    return conv_prompt(cf_data, msg, SCP_PROMPT_ECHO_OFF, reply);
 }
 
 /***************************************************************************//**
@@ -332,15 +222,18 @@ verify_pam_conv(int num_msg, const struct pam_message **msg,
                     break;
 
                 case PAM_PROMPT_ECHO_ON:
-                    rv = conv_echo_on(conv_func_data, msg[i], reply + i);
+                    rv = conv_prompt(conv_func_data, msg[i], SCP_PROMPT_ECHO_ON,
+                                     reply + i);
                     break;
 
                 case PAM_ERROR_MSG:
-                    rv = conv_error_msg(conv_func_data, msg[i], reply + i);
+                    rv = conv_prompt(conv_func_data, msg[i], SCP_PROMPT_ERROR_MSG,
+                                     reply + i);
                     break;
 
                 case PAM_TEXT_INFO:
-                    rv = conv_text_info(conv_func_data, msg[i], reply + i);
+                    rv = conv_prompt(conv_func_data, msg[i], SCP_PROMPT_TEXT_INFO,
+                                     reply + i);
                     break;
 
                 default:

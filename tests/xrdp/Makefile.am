@@ -4,6 +4,7 @@ AM_CPPFLAGS = $(OPENSSL_CFLAGS) \
   -I$(top_builddir) \
   -I$(top_srcdir)/xrdp \
   -I$(top_srcdir)/libxrdp \
+  -I$(top_srcdir)/libipm \
   -I$(top_srcdir)/common \
   -I$(top_srcdir)/xup \
   -I$(top_srcdir)/third_party/tomlc99 \

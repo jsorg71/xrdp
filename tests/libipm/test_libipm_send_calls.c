@@ -8,6 +8,7 @@
 
 #include "libipm.h"
 #include "os_calls.h"
+#include "scp.h"
 #include "string_calls.h"
 #include "trans.h"
 
@@ -483,6 +484,35 @@ START_TEST(test_libipm_send_msg_erase)
 END_TEST
 
 /***************************************************************************//**
+ * Check that PAM acknowledgement, cancellation and text have distinct replies.
+ */
+START_TEST(test_scp_prompt_replies)
+{
+    const char *password = "test-password-reply";
+    char *response;
+
+    ck_assert_int_eq(scp_send_prompt_ack(g_t_out), 0);
+    ck_assert_int_eq(scp_msg_in_wait_available(g_t_in), 0);
+    ck_assert_int_eq(scp_msg_in_get_msgno(g_t_in), E_SCP_PROMPT_ACK);
+    scp_msg_in_reset(g_t_in);
+
+    ck_assert_int_eq(scp_send_prompt_cancel(g_t_out), 0);
+    ck_assert_int_eq(scp_msg_in_wait_available(g_t_in), 0);
+    ck_assert_int_eq(scp_msg_in_get_msgno(g_t_in), E_SCP_PROMPT_CANCEL);
+    scp_msg_in_reset(g_t_in);
+
+    ck_assert_int_eq(scp_send_prompt_response(g_t_out, password), 0);
+    ck_assert_int_eq(does_stream_contain_string(g_t_out->out_s, password), 0);
+    ck_assert_int_eq(scp_msg_in_wait_available(g_t_in), 0);
+    ck_assert_int_eq(scp_msg_in_get_msgno(g_t_in), E_SCP_PROMPT_RESPONSE);
+    ck_assert_int_eq(scp_get_prompt_response(g_t_in, &response), 0);
+    ck_assert_str_eq(response, password);
+    scp_msg_in_reset(g_t_in);
+    ck_assert_int_eq(does_stream_contain_string(g_t_in->in_s, password), 0);
+}
+END_TEST
+
+/***************************************************************************//**
  * Exercises codepaths that shouldn't be called (programming errors)
  */
 START_TEST(test_libipm_send_programming_errors)
@@ -529,6 +559,7 @@ make_suite_test_libipm_send_calls(void)
     tcase_add_test(tc, test_libipm_send_y_type);
     tcase_add_test(tc, test_libipm_send_bad_types);
     tcase_add_test(tc, test_libipm_send_msg_erase);
+    tcase_add_test(tc, test_scp_prompt_replies);
     tcase_add_test(tc, test_libipm_send_programming_errors);
 
     return s;

@@ -523,6 +523,14 @@ enum wm_login_state
     WMLS_INACTIVE
 };
 
+enum xrdp_prompt_kind
+{
+    XRDP_PROMPT_BANNER,
+    XRDP_PROMPT_MESSAGE,
+    XRDP_PROMPT_INPUT,
+    XRDP_PROMPT_PASSWORD
+};
+
 struct xrdp_wm
 {
     struct xrdp_process *pro_layer; /* owner */
@@ -601,6 +609,9 @@ struct xrdp_wm
     unsigned int last_screen_draw_time;
     struct xrdp_bitmap *prompt_wnd;
     int prompt_waiting_for_reply;
+    int prompt_page_size;
+    enum xrdp_prompt_kind prompt_kind;
+    int login_banner_accepted;
 };
 
 /* rdp process */
@@ -828,6 +839,7 @@ struct xrdp_cfg_globals
     int  tcp_send_buffer_bytes;
     int  tcp_recv_buffer_bytes;
     char autorun[256];
+    char login_banner[256]; /* Optional path to pre-login banner text */
     int  hidelogwindow;
     int  require_credentials;
     int  bulk_compression;

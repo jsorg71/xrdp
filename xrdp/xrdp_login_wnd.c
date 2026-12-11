@@ -1133,6 +1133,7 @@ load_xrdp_config(struct xrdp_config *config, const char *xrdp_ini, int bpp)
     globals->ini_version = 1;
     globals->default_dpi = 96;
     globals->ls_ui = 0;
+    globals->login_banner[0] = '\0';
     globals->ls_font_file[0] = '\0';
 
     globals->ls_top_window_bg_color = HCOLOR(bpp, g_htoi("009cb5"));
@@ -1322,6 +1323,10 @@ load_xrdp_config(struct xrdp_config *config, const char *xrdp_ini, int bpp)
 
         /* misc stuff */
 
+        else if (g_strcasecmp(n, "login_banner") == 0)
+        {
+            g_strncpy(globals->login_banner, v, sizeof(globals->login_banner) - 1);
+        }
         else if (g_strncmp(n, "autorun", 255) == 0)
         {
             g_strncpy(globals->autorun, v, 255);

@@ -24,6 +24,7 @@
 
 #include <stdarg.h>
 #include <stdio.h>
+#include <string.h>
 #include "xrdp.h"
 #include "ms-rdpbcgr.h"
 #include "log.h"
@@ -171,6 +172,7 @@ xrdp_wm_delete(struct xrdp_wm *self)
     }
 
     xrdp_login_lvgl_delete(self);
+    xrdp_prompt_close(self);
     xrdp_region_delete(self->screen_dirty_region);
     xrdp_mm_delete(self->mm);
     xrdp_cache_delete(self->cache);
@@ -642,6 +644,50 @@ xrdp_wm_load_static_pointers(struct xrdp_wm *self)
 }
 
 /*****************************************************************************/
+static int
+xrdp_wm_show_login_banner(struct xrdp_wm *self, const char *path)
+{
+    /* A configured banner gates the login. Treat a missing, empty or
+     * oversized file as a configuration error and end the connection. */
+    char text[8193];
+    int total = 0;
+    int size = g_file_get_size(path);
+    if (size > 0 && size < (int)sizeof(text))
+    {
+        int fd = g_file_open_ro(path);
+        if (fd >= 0)
+        {
+            while (total < (int)sizeof(text))
+            {
+                int count = g_file_read(fd, text + total, sizeof(text) - total);
+                if (count < 0)
+                {
+                    total = 0;
+                }
+                if (count <= 0)
+                {
+                    break;
+                }
+                total += count;
+            }
+            g_file_close(fd);
+        }
+    }
+    if (total > 0 && total < (int)sizeof(text) && memchr(text, '\0', total) == NULL)
+    {
+        text[total] = '\0';
+        if (xrdp_prompt_show(self, XRDP_PROMPT_BANNER, "Login banner", text) == 0)
+        {
+            return 0;
+        }
+    }
+
+    LOG(LOG_LEVEL_ERROR, "Could not display configured login banner '%s'", path);
+    g_set_wait_obj(self->pro_layer->self_term_event);
+    return 1;
+}
+
+/*****************************************************************************/
 int
 xrdp_wm_init(struct xrdp_wm *self)
 {
@@ -676,6 +722,12 @@ xrdp_wm_init(struct xrdp_wm *self)
     xrdp_wm_load_static_colors_plus(self, autorun_name);
     xrdp_wm_load_static_pointers(self);
     self->screen->bg_color = self->xrdp_config->cfg_globals.ls_top_window_bg_color;
+
+    const char *banner = self->xrdp_config->cfg_globals.login_banner;
+    if (!self->login_banner_accepted && banner[0] != '\0')
+    {
+        return xrdp_wm_show_login_banner(self, banner);
+    }
 
     if (self->xrdp_config->cfg_globals.ls_ui && !self->login_ui_failed)
     {
@@ -2262,6 +2314,7 @@ xrdp_wm_login_state_changed(struct xrdp_wm *self)
     if (self->login_state == WMLS_RESET)
     {
         xrdp_login_lvgl_delete(self);
+        xrdp_prompt_close(self);
         list_clear(self->log);
         xrdp_wm_delete_all_children(self);
         self->dragging = 0;
@@ -2293,6 +2346,7 @@ xrdp_wm_login_state_changed(struct xrdp_wm *self)
     else if (self->login_state == WMLS_CLEANUP)
     {
         xrdp_login_lvgl_delete(self);
+        xrdp_prompt_close(self);
         xrdp_wm_delete_all_children(self);
         self->dragging = 0;
         xrdp_wm_set_login_state(self, WMLS_INACTIVE);
@@ -2431,12 +2485,6 @@ xrdp_wm_show_log(struct xrdp_wm *self)
         return 0;
     }
 
-    if (self->login_ui != NULL)
-    {
-        xrdp_login_lvgl_log(self, 1);
-        return 0;
-    }
-
     g_memset(&prompt_rect, 0, sizeof(prompt_rect));
     if (self->prompt_wnd != NULL)
     {
@@ -2444,7 +2492,17 @@ xrdp_wm_show_log(struct xrdp_wm *self)
         prompt_rect.top = self->prompt_wnd->top;
         prompt_rect.right = prompt_rect.left + self->prompt_wnd->width;
         prompt_rect.bottom = prompt_rect.top + self->prompt_wnd->height;
-        xrdp_bitmap_delete(self->prompt_wnd);
+        xrdp_prompt_close(self);
+        if (self->xrdp_config->cfg_globals.ls_ui && !self->login_ui_failed)
+        {
+            xrdp_login_lvgl_create(self, 0);
+        }
+    }
+
+    if (self->login_ui != NULL)
+    {
+        xrdp_login_lvgl_log(self, 1);
+        return 0;
     }
 
     if (self->log_wnd == 0)
