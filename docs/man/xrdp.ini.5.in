@@ -68,6 +68,14 @@ The parameter is ignored for connections which are not made to the
 virtual machine over the vsock transport.
 
 .TP
+\fBlogin_banner\fP=\fIpath\fP
+Optional absolute path to a plain UTF-8 text file of up to 8192 bytes.
+The user must accept the banner before xrdp shows its login form or
+starts automatic login. Acceptance lasts for the current RDP connection.
+If the banner cannot be displayed, xrdp closes the connection.
+Messages from PAM are displayed during authentication and are acknowledged
+separately. Configure the banner here for a notice before authentication.
+.TP
 \fBautorun\fP=\fIsession_name\fP
 Section name for automatic login. If set and the client supplies valid
 username and password, the user will be logged in automatically using the

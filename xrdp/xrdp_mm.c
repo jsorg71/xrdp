@@ -2919,29 +2919,33 @@ xrdp_mm_process_prompt_request(struct xrdp_mm *self)
 {
     char *prompt;
     enum scp_prompt_type prompt_type;
-    int error;
+    enum xrdp_prompt_kind kind;
+    const char *title = "Authentication";
 
-    LOG(LOG_LEVEL_INFO, "xrdp_mm_process_prompt_request");
-    error = scp_get_prompt_request(self->sesman_trans,
-                                   &prompt, &prompt_type);
-    LOG(LOG_LEVEL_INFO, "scp_get_prompt_request rv %d prompt [%s] "
-        "prompt_type [%d]", error, prompt, prompt_type);
-    if (error == 0)
+    if (!self->mmcs_expecting_msg ||
+            scp_get_prompt_request(self->sesman_trans, &prompt, &prompt_type) != 0)
     {
-        if (self->wm->prompt_wnd == NULL)
-        {
-            xrdp_prompt_create(self->wm->screen, &self->wm->prompt_wnd);
-        }
-        if (self->wm->prompt_wnd != NULL)
-        {
-            self->wm->prompt_waiting_for_reply =
-                prompt_type == SCP_PROMPT_ECHO_OFF || prompt_type == SCP_PROMPT_ECHO_ON;
-            xrdp_prompt_add_prompt(self->wm->prompt_wnd, prompt,
-                                   prompt_type == SCP_PROMPT_ECHO_OFF);
-        }
+        return 1;
     }
-
-    return 0;
+    switch (prompt_type)
+    {
+        case SCP_PROMPT_ECHO_OFF:
+            kind = XRDP_PROMPT_PASSWORD;
+            break;
+        case SCP_PROMPT_ECHO_ON:
+            kind = XRDP_PROMPT_INPUT;
+            break;
+        case SCP_PROMPT_ERROR_MSG:
+            title = "Authentication error";
+            kind = XRDP_PROMPT_MESSAGE;
+            break;
+        case SCP_PROMPT_TEXT_INFO:
+            kind = XRDP_PROMPT_MESSAGE;
+            break;
+        default:
+            return 1;
+    }
+    return xrdp_prompt_show(self->wm, kind, title, prompt);
 }
 
 /*****************************************************************************/

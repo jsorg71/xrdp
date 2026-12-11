@@ -61,6 +61,7 @@ msgno_to_str(unsigned short n)
 
         (n == E_SCP_CLOSE_CONNECTION_REQUEST) ? "SCP_CLOSE_CONNECTION_REQUEST" :
         (n == E_SCP_PROMPT_CANCEL) ? "SCP_PROMPT_CANCEL" :
+        (n == E_SCP_PROMPT_ACK) ? "SCP_PROMPT_ACK" :
         NULL;
 }
 
@@ -955,10 +956,10 @@ scp_get_prompt_request(struct trans *trans, char **prompt,
 int
 scp_send_prompt_response(struct trans *trans, const char *response)
 {
-    return libipm_msg_out_simple_send(
-               trans,
-               (int)E_SCP_PROMPT_RESPONSE,
-               "s", response);
+    int rv = libipm_msg_out_simple_send(trans, (int)E_SCP_PROMPT_RESPONSE,
+                                        "s", response);
+    libipm_msg_out_erase(trans);
+    return rv;
 }
 
 /*****************************************************************************/
@@ -972,8 +973,17 @@ scp_send_prompt_cancel(struct trans *trans)
 /*****************************************************************************/
 
 int
+scp_send_prompt_ack(struct trans *trans)
+{
+    return libipm_msg_out_simple_send(trans, (int)E_SCP_PROMPT_ACK, NULL);
+}
+
+/*****************************************************************************/
+
+int
 scp_get_prompt_response(struct trans *trans, char **response)
 {
+    libipm_set_flags(trans, LIBIPM_E_MSG_IN_ERASE_AFTER_USE);
     int rv = libipm_msg_in_parse(trans, "s", response);
     return rv;
 }

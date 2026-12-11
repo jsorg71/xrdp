@@ -103,6 +103,10 @@ ssl_protocols=TLSv1.2, TLSv1.3
 ; this file will be used.
 autorun=
 
+; Optional absolute path to a UTF-8 login banner (up to 8192 bytes).
+; Users must accept the banner before login or autologin can proceed.
+;login_banner=/etc/xrdp/login-banner.txt
+
 allow_channels=true
 allow_multimon=true
 bitmap_cache=true
